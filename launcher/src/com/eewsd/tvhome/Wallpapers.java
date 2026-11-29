@@ -40,24 +40,25 @@ final class Wallpapers {
     private static final int MAX_CACHED = 30;
     private static final int PER_REFRESH = 12;
     /** Bump when the sources change: the old downloaded cache is then cleared once. */
-    private static final String STYLE = "themes-v2";
+    private static final String STYLE = "themes-bw-v3";
     /**
      * Wallhaven searches: {query, categories}. Categories: 010 = anime, 100 = general,
      * 110 = general + anime. Only these themes are downloaded.
      */
     private static final String[][] QUERIES = {
-            {"Jujutsu%20Kaisen", "010"},
-            {"One%20Piece", "010"},
-            {"Chainsaw%20Man", "010"},
-            {"Kimetsu%20no%20Yaiba", "010"},   // Demon Slayer
-            {"Berserk", "010"},
-            {"Vinland%20Saga", "010"},
-            {"Batman", "110"},
-            {"Spider-Man", "110"},
-            {"statue", "100"},                 // Greek / classical statues
-            {"sculpture", "100"},
-            {"selective%20coloring", "100"},   // dark images with one colour accent
-            {"oil%20painting", "100"},
+            // {query, categories, look}: look "bw" = shown in black and white, "col" = as is.
+            {"Jujutsu%20Kaisen", "010", "bw"},
+            {"One%20Piece", "010", "bw"},
+            {"Chainsaw%20Man", "010", "bw"},
+            {"Kimetsu%20no%20Yaiba", "010", "bw"},   // Demon Slayer
+            {"Berserk", "010", "bw"},
+            {"Vinland%20Saga", "010", "bw"},
+            {"Batman", "110", "bw"},
+            {"Spider-Man", "110", "bw"},
+            {"statue", "100", "bw"},                 // Greek / classical statues
+            {"sculpture", "100", "bw"},
+            {"monochrome", "010", "bw"},
+            {"selective%20coloring", "100", "col"},  // dark images with one colour accent
     };
 
     private Wallpapers() {}
@@ -133,7 +134,7 @@ final class Wallpapers {
             for (File f : images(dir)) f.delete();
             Apps.prefs(ctx).edit().putString("wp_style", STYLE).apply();
         }
-        List<String> urls = new ArrayList<>();
+        List<String[]> urls = new ArrayList<>();
         try {
             urls.addAll(wallhaven());
         } catch (Exception e) {
@@ -141,9 +142,10 @@ final class Wallpapers {
         }
         Collections.shuffle(urls);
         int saved = 0;
-        for (String u : urls) {
+        for (String[] entry : urls) {
             if (saved >= PER_REFRESH) break;
-            File out = new File(dir, "wp_" + Integer.toHexString(u.hashCode()) + ".jpg");
+            String u = entry[0];
+            File out = new File(dir, "wp_" + entry[1] + "_" + Integer.toHexString(u.hashCode()) + ".jpg");
             if (out.exists()) continue;
             try {
                 File tmp = new File(dir, out.getName() + ".part");
@@ -159,8 +161,14 @@ final class Wallpapers {
         return saved;
     }
 
-    private static List<String> wallhaven() throws Exception {
-        List<String> out = new ArrayList<>();
+    /** True for downloaded images that should be shown in black and white. */
+    static boolean isBlackAndWhite(File f) {
+        return f.getName().startsWith("wp_bw_");
+    }
+
+    /** Returns {url, look} pairs. */
+    private static List<String[]> wallhaven() throws Exception {
+        List<String[]> out = new ArrayList<>();
         List<String[]> qs = new ArrayList<>(Arrays.asList(QUERIES));
         Collections.shuffle(qs);
         for (String[] q : qs.subList(0, 4)) {
@@ -174,7 +182,7 @@ final class Wallpapers {
                 JSONObject w = data.getJSONObject(i);
                 String path = w.optString("path", null);
                 long size = w.optLong("file_size", 0);
-                if (path != null && size > 0 && size < 8_000_000) out.add(path);
+                if (path != null && size > 0 && size < 8_000_000) out.add(new String[]{path, q[2]});
             }
         }
         return out;

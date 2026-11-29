@@ -6,6 +6,8 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.BitmapDrawable;
@@ -272,6 +274,20 @@ public final class HomeActivity extends Activity {
 
     static final int ACCENT = Color.rgb(225, 6, 0);
 
+    /** Black and white with a little extra contrast, applied while drawing (no extra memory). */
+    private static final ColorMatrixColorFilter BW_FILTER;
+    static {
+        ColorMatrix m = new ColorMatrix();
+        m.setSaturation(0f);
+        float c = 1.18f, t = (-0.5f * c + 0.5f) * 255f;
+        m.postConcat(new ColorMatrix(new float[]{
+                c, 0, 0, 0, t,
+                0, c, 0, 0, t,
+                0, 0, c, 0, t,
+                0, 0, 0, 1, 0}));
+        BW_FILTER = new ColorMatrixColorFilter(m);
+    }
+
     private GradientDrawable fallbackGradient() {
         return new GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 new int[]{Color.rgb(28, 28, 28), Color.rgb(10, 10, 10), Color.rgb(0, 0, 0)});
@@ -310,12 +326,13 @@ public final class HomeActivity extends Activity {
                 wallpapers = null;
                 return;
             }
-            main.post(() -> showWallpaper(bmp));
+            final boolean bw = Wallpapers.isBlackAndWhite(f);
+            main.post(() -> showWallpaper(bmp, bw));
         });
     }
 
     /** Back layer holds the current photo while the new one fades in on the front layer. */
-    private void showWallpaper(Bitmap bmp) {
+    private void showWallpaper(Bitmap bmp, boolean bw) {
         if (isDestroyed()) {
             bmp.recycle();
             return;
@@ -324,6 +341,7 @@ public final class HomeActivity extends Activity {
         Bitmap stale = backBmp;
         if (frontBmp != null) {
             back.setScaleType(scaleFor(frontBmp));
+            back.setColorFilter(front.getColorFilter());
             back.setImageBitmap(frontBmp);
             back.setAlpha(1f);
             backBmp = frontBmp;
@@ -332,6 +350,7 @@ public final class HomeActivity extends Activity {
         frontBmp = bmp;
         front.setAlpha(0f);
         front.setScaleType(scaleFor(bmp));
+        front.setColorFilter(bw ? BW_FILTER : null);
         front.setImageBitmap(bmp);
         front.animate().alpha(1f).setDuration(FADE_MS).withEndAction(() -> {
             back.setAlpha(0f);

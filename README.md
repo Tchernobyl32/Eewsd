@@ -74,7 +74,8 @@ If the TV ever gets stuck without a home screen, `tv/restore.sh` fixes it over A
      Portrait (phone) images are shown whole on black instead of cropped.
   2. Wallpapers downloaded on the TV from Wallhaven (safe-for-work only, landscape, 1920x1080+):
      only JJK, One Piece, Chainsaw Man, Demon Slayer, Berserk, Vinland Saga, Batman,
-     Spider-Man, classical statues and dark paintings with a colour accent.
+     Spider-Man, classical statues and dark paintings with a colour accent. All of them are
+     shown in black and white with extra contrast, except the colour-accent paintings.
      Refreshed once a day, max 30 cached.
   3. A black gradient while offline.
 - `tv/update-home.sh` installs the latest APK, deletes all old wallpapers on the TV, pushes
