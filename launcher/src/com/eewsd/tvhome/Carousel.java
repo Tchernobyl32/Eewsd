@@ -10,10 +10,12 @@ import android.widget.FrameLayout;
 import java.util.List;
 
 /**
- * Dock where the selected app stays in the centre and the row slides under it.
- * Tiles shrink and fade with their distance from the centre. The carousel takes the
- * D-pad itself (its tiles are not focusable): Left/Right move, OK opens, hold OK or
- * press Menu for the tile's options.
+ * Dock as a wheel: the tiles sit evenly around a circle whose centre is below the screen,
+ * so only the top half shows. Left/Right turn the wheel; it loops forever, and tiles go
+ * round the hidden lower half to come back on the other side. The selected tile sits at
+ * the top, upright and full size; the others tilt along the rim, shrink and fade.
+ * The carousel takes the D-pad itself (its tiles are not focusable): OK opens, hold OK
+ * or press Menu for the tile's options.
  */
 final class Carousel extends FrameLayout {
 
@@ -21,21 +23,24 @@ final class Carousel extends FrameLayout {
         void onSelected(int index);
     }
 
-    private final int size;
+    private final int tileW, tileH;
+    private final int topFromBottom;   // distance from the view's bottom to the top tile's top edge
     private final ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
     private float pos;      // animated position, in tiles
     private int index;      // target tile
     private Listener listener;
 
-    Carousel(Context ctx, int tileSizePx) {
+    Carousel(Context ctx, int tileWidthPx, int tileHeightPx, int topFromBottomPx) {
         super(ctx);
-        size = tileSizePx;
+        tileW = tileWidthPx;
+        tileH = tileHeightPx;
+        topFromBottom = topFromBottomPx;
         setFocusable(true);
         setFocusableInTouchMode(true);
         setClipChildren(false);
         setClipToPadding(false);
         anim.setInterpolator(new DecelerateInterpolator(2f));
-        anim.setDuration(240);
+        anim.setDuration(320);
     }
 
     void setListener(Listener l) {
@@ -50,14 +55,15 @@ final class Carousel extends FrameLayout {
         return getChildCount() == 0 ? null : getChildAt(index);
     }
 
+    /** Tiles should already be repeated enough to fill the wheel (see HomeActivity). */
     void setItems(List<View> tiles, int keepIndex) {
         anim.cancel();
         removeAllViews();
         for (View t : tiles) {
             t.setFocusable(false);
-            addView(t, new LayoutParams(size, size));
+            addView(t, new LayoutParams(tileW, tileH));
         }
-        index = Math.max(0, Math.min(keepIndex, tiles.size() - 1));
+        index = tiles.isEmpty() ? 0 : mod(keepIndex, tiles.size());
         pos = index;
         markSelected();
         requestLayout();
@@ -65,12 +71,19 @@ final class Carousel extends FrameLayout {
         if (listener != null && !tiles.isEmpty()) listener.onSelected(index);
     }
 
-    private void moveTo(int target) {
-        if (target < 0 || target >= getChildCount() || target == index) return;
-        index = target;
+    /** Turns the wheel one step (delta = -1 or +1). Loops forever. */
+    private void step(int delta) {
+        int n = getChildCount();
+        if (n < 2) return;
+        index = mod(index + delta, n);
         markSelected();
         if (listener != null) listener.onSelected(index);
-        final float from = pos, to = target;
+        // Animate from where the wheel is now to the nearest copy of the target position.
+        final float from = pos;
+        float t = index;
+        while (t - from > n / 2f) t -= n;
+        while (from - t > n / 2f) t += n;
+        final float to = t;
         anim.cancel();
         anim.removeAllUpdateListeners();
         anim.addUpdateListener(a -> {
@@ -90,24 +103,41 @@ final class Carousel extends FrameLayout {
         place();
     }
 
-    /** Distance d (in tiles) from the centre -> horizontal offset, scale and alpha. */
+    /** Places every tile on the wheel for the current (animated) position. */
     private void place() {
-        float cx = getWidth() / 2f, cy = getHeight() / 2f;
-        for (int i = 0; i < getChildCount(); i++) {
+        int n = getChildCount();
+        if (n == 0 || getWidth() == 0) return;
+        double stepRad = 2 * Math.PI / n;
+        // Radius: wide enough that neighbours don't touch, and at least a third of the screen.
+        float r = (float) Math.max(1.15 * tileW / stepRad, getWidth() * 0.40);
+        float cx = getWidth() / 2f;
+        float topY = getHeight() - topFromBottom + tileH / 2f;  // centre of the top tile
+        float wheelCy = topY + r;
+        for (int i = 0; i < n; i++) {
             View c = getChildAt(i);
-            float d = i - pos, a = Math.abs(d);
-            float scale = 1f - 0.24f * Math.min(a, 1f) - 0.12f * clamp(a - 1f) - 0.08f * clamp(a - 2f);
-            float offset = size * (1.02f * Math.min(a, 1f) + 0.78f * clamp(a - 1f)
-                    + 0.66f * Math.max(a - 2f, 0f));
-            c.setPivotX(size / 2f);
-            c.setPivotY(size / 2f);
+            float d = i - pos;
+            d -= n * (float) Math.floor(d / n + 0.5f);          // wrap to [-n/2, n/2)
+            double th = d * stepRad;                            // 0 = top of the wheel
+            double cos = Math.cos(th);
+            float x = cx + (float) (r * Math.sin(th));
+            float y = wheelCy - (float) (r * cos);
+            float scale = (float) (0.72 + 0.28 * Math.max(0, Math.cos(Math.min(Math.abs(th) * 1.6, Math.PI / 2))));
+            c.setPivotX(tileW / 2f);
+            c.setPivotY(tileH / 2f);
             c.setScaleX(scale);
             c.setScaleY(scale);
-            c.setTranslationX(cx + Math.signum(d) * offset - size / 2f);
-            c.setTranslationY(cy - size / 2f);
-            c.setAlpha(a <= 3f ? 1f - 0.12f * a : Math.max(0f, 0.64f - 0.4f * (a - 3f)));
-            c.setTranslationZ(a < 0.5f ? 12f : 0f);
+            c.setRotation((float) Math.toDegrees(th));
+            c.setTranslationX(x - tileW / 2f);
+            c.setTranslationY(y - tileH / 2f);
+            // Lower half of the wheel is never seen: fade out before the tiles get there.
+            c.setAlpha((float) clamp((float) ((cos - 0.05) / 0.45)));
+            c.setVisibility(cos > 0.05 ? VISIBLE : INVISIBLE);
+            c.setTranslationZ(Math.abs(d) < 0.5f ? 12f : 0f);
         }
+    }
+
+    private static int mod(int a, int n) {
+        return ((a % n) + n) % n;
     }
 
     private static float clamp(float v) {
@@ -118,10 +148,10 @@ final class Carousel extends FrameLayout {
     public boolean onKeyDown(int keyCode, KeyEvent e) {
         switch (keyCode) {
             case KeyEvent.KEYCODE_DPAD_LEFT:
-                moveTo(index - 1);
+                step(-1);
                 return true;
             case KeyEvent.KEYCODE_DPAD_RIGHT:
-                moveTo(index + 1);
+                step(1);
                 return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:

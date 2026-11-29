@@ -46,7 +46,12 @@ public final class HomeActivity extends Activity {
     private float dp;
     private ImageView front, back; // fixed z-order: back below front
     private Bitmap frontBmp, backBmp;
-    private static final int DOCK_TILE_DP = 132;
+    private static final int DOCK_TILE_W_DP = 184;
+    private static final int DOCK_TILE_DP = 104;   // tile height (16:9)
+    /** Top edge of the selected tile, measured up from the bottom of the screen. */
+    private static final int DOCK_TOP_DP = 250;
+    /** The wheel needs at least this many tiles to look round; short docks are repeated. */
+    private static final int WHEEL_MIN_TILES = 16;
     private Carousel dock;
     private TextView focusLabel;
     private List<File> wallpapers;
@@ -157,14 +162,6 @@ public final class HomeActivity extends Activity {
         bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setGravity(Gravity.CENTER_HORIZONTAL);
 
-        // Carousel dock: selected app in the centre, the row slides under it.
-        dock = new Carousel(this, px(DOCK_TILE_DP));
-        dock.setListener(i -> {
-            View v = dock.selectedView();
-            if (v instanceof Tile) focusLabel.setText(((Tile) v).label());
-        });
-        bottom.addView(dock, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, px(DOCK_TILE_DP + 40)));
 
         focusLabel = new TextView(this);
         focusLabel.setTextColor(Color.WHITE);
@@ -186,10 +183,20 @@ public final class HomeActivity extends Activity {
 
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
-        bp.bottomMargin = px(40);
+        // Name sits just under the top tile of the wheel.
+        bp.bottomMargin = px(DOCK_TOP_DP - DOCK_TILE_DP - 50);
         root.setClipChildren(false);
         bottom.setClipChildren(false);
         root.addView(bottom, bp);
+
+        // Dock wheel: full-screen layer; its circle's centre is below the screen.
+        dock = new Carousel(this, px(DOCK_TILE_W_DP), px(DOCK_TILE_DP), px(DOCK_TOP_DP));
+        dock.setListener(i -> {
+            View v = dock.selectedView();
+            if (v instanceof Tile) focusLabel.setText(((Tile) v).label());
+        });
+        dock.setClipChildren(false);
+        root.addView(dock, match());
         return root;
     }
 
@@ -201,10 +208,11 @@ public final class HomeActivity extends Activity {
         PackageManager pm = getPackageManager();
         List<Apps.App> all = Apps.all(this);
         List<View> tiles = new ArrayList<>();
+        for (int lap = 0; lap == 0 || tiles.size() < WHEEL_MIN_TILES; lap++) {
         for (String pkg : Apps.dock(this)) {
             Apps.App a = Apps.find(all, pkg);
             if (a == null) continue; // not installed or disabled
-            Tile t = Tile.square(this, a.hiResIcon(pm), a.label);
+            Tile t = new Tile(this, a.banner(pm), a.hiResIcon(pm), a.label);
             t.setOnClickListener(v -> {
                 if (!Apps.launch(this, a.pkg)) toast("Can't open " + a.label);
             });
@@ -214,11 +222,11 @@ public final class HomeActivity extends Activity {
             });
             tiles.add(t);
         }
-        Tile allApps = Tile.square(this, getDrawable(android.R.drawable.ic_dialog_dialer), "All Apps");
+        Tile allApps = new Tile(this, null, getDrawable(android.R.drawable.ic_dialog_dialer), "All Apps");
         allApps.setOnClickListener(v -> startActivity(new Intent(this, AllAppsActivity.class)));
         tiles.add(allApps);
 
-        Tile settings = Tile.square(this, getDrawable(android.R.drawable.ic_menu_preferences), "Settings");
+        Tile settings = new Tile(this, null, getDrawable(android.R.drawable.ic_menu_preferences), "Settings");
         settings.setOnClickListener(v -> {
             try {
                 startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -227,6 +235,7 @@ public final class HomeActivity extends Activity {
             }
         });
         tiles.add(settings);
+        }
 
         dock.setItems(tiles, keep);
         dock.requestFocus();
