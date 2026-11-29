@@ -49,6 +49,10 @@ load_tv() {
     # Adopt a backup folder made under the old ip:port naming for the same IP.
     local ip="${SERIAL%%:*}" old
     old="$(ls -1d "$STATE_DIR/${ip}_"* 2>/dev/null | head -1)"
+    # Connected by mDNS name (no IP in it): adopt the only old ip:port folder, if just one.
+    if [ -z "$old" ] && [ "$(ls -1d "$STATE_DIR"/[0-9]*_* 2>/dev/null | wc -l)" = 1 ]; then
+      old="$(ls -1d "$STATE_DIR"/[0-9]*_*)"
+    fi
     if [ -n "$old" ]; then mv "$old" "$DEV_DIR"; info "Backups moved to $DEV_DIR"; fi
   fi
   mkdir -p "$DEV_DIR"
