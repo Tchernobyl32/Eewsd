@@ -41,8 +41,13 @@ for i in $(seq 1 24); do
   [ "${n:-0}" -ge 3 ] && break
   sleep 5
 done
-[ "${n:-0}" -ge 1 ] && ok "$n new wallpapers downloaded" \
-  || warn "No downloads yet (TV offline, or wallhaven.cc blocked). Your own images still show."
+if [ "${n:-0}" -ge 1 ]; then
+  ok "$n new wallpapers downloaded"
+else
+  warn "No downloads yet (TV offline, or wallhaven.cc blocked). Your own images still show."
+  info "TV Home's log (send this to Claude):"
+  a logcat -d -s TVHome:* | tail -25
+fi
 
 go_home
 shot update-home
