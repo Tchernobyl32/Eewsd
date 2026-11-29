@@ -110,7 +110,13 @@ fi
 found=()
 for c in "${uniq_c[@]}"; do
   info "Connecting to $c ..."
-  adb connect "$c" >/dev/null 2>&1
+  out="$(adb connect "$c" 2>&1 </dev/null | tr -d '\r')"
+  if echo "$out" | grep -qiE 'cannot|failed|refused|unable'; then
+    warn "$c: $out"
+    warn "Port closed. On the TV: Developer options > Wireless debugging > ON, then use the"
+    warn "'IP address & Port' it shows: tv/run-all.sh IP:PORT (pair first if asked, see README)."
+    continue
+  fi
   if wait_authorized "$c"; then
     found+=("$c"); ok "$c: $(describe "$c")"
   else
