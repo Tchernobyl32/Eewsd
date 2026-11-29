@@ -105,6 +105,10 @@ awk -F'\t' '$2 ~ /^home /{f=1} END{exit !f}' "$CHANGES" || log_change "home $old
 
 rollback() {
   warn "Rolling back: TV did not land on TV Home."
+  if [ "$(adb -s "$SERIAL" get-state 2>/dev/null)" != device ]; then
+    die "Lost the connection to the TV, so nothing was rolled back. Reconnect (adb connect IP:PORT)
+  and run tv/restore.sh if the Home button doesn't work. Changes so far are in $CHANGES."
+  fi
   pkg_disabled "$SETUP"    && enable_pkg "$SETUP"
   pkg_disabled "$GTV_HOME" && enable_pkg "$GTV_HOME"
   [ -n "$old_home" ] && ash cmd package set-home-activity "$old_home" >/dev/null
