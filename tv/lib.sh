@@ -45,15 +45,17 @@ load_tv() {
   local hw; hw="$(adb -s "$SERIAL" shell getprop ro.serialno </dev/null 2>/dev/null | tr -d '\r' | tr -c 'A-Za-z0-9._-' '_')"
   [ -n "$hw" ] && [ "$hw" != "_" ] || hw="$(echo "$SERIAL" | tr -c 'A-Za-z0-9._-' '_')"
   DEV_DIR="$STATE_DIR/tv-$hw"
-  if [ ! -d "$DEV_DIR" ]; then
-    # Adopt a backup folder made under the old ip:port naming for the same IP.
-    local ip="${SERIAL%%:*}" old
+  if ! ls -d "$DEV_DIR"/backup-* >/dev/null 2>&1; then
+    # Use (never move: Windows may lock it) a backup folder made under the old
+    # ip:port naming: same IP, or the only such folder when connected by mDNS name.
+    local ip="${SERIAL%%:*}" old=""
     old="$(ls -1d "$STATE_DIR/${ip}_"* 2>/dev/null | head -1)"
-    # Connected by mDNS name (no IP in it): adopt the only old ip:port folder, if just one.
-    if [ -z "$old" ] && [ "$(ls -1d "$STATE_DIR"/[0-9]*_* 2>/dev/null | wc -l)" = 1 ]; then
+    if [ -z "$old" ] && [ "$(ls -1d "$STATE_DIR"/[0-9]*_* 2>/dev/null | wc -l | tr -d ' ')" = 1 ]; then
       old="$(ls -1d "$STATE_DIR"/[0-9]*_*)"
     fi
-    if [ -n "$old" ]; then mv "$old" "$DEV_DIR"; info "Backups moved to $DEV_DIR"; fi
+    if [ -n "$old" ] && ls -d "$old"/backup-* >/dev/null 2>&1; then
+      DEV_DIR="$old"
+    fi
   fi
   mkdir -p "$DEV_DIR"
 }
