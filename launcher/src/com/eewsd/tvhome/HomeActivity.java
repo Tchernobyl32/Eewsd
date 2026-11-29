@@ -1,0 +1,366 @@
+package com.eewsd.tvhome;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.util.DisplayMetrics;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextClock;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.io.File;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** Minimal home screen: rotating nature wallpaper, a clock, and a dock of favourite apps. */
+public final class HomeActivity extends Activity {
+
+    private static final long ROTATE_MS = 45_000;
+    private static final long FADE_MS = 1_200;
+
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+
+    private float dp;
+    private ImageView front, back; // fixed z-order: back below front
+    private Bitmap frontBmp, backBmp;
+    private LinearLayout dockRow;
+    private TextView focusLabel;
+    private List<File> wallpapers;
+    private int wpIndex;
+    private boolean resumed;
+
+    private final Runnable rotate = this::rotateTick;
+
+    private void rotateTick() {
+        nextWallpaper();
+        main.postDelayed(rotate, ROTATE_MS);
+    }
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        dp = getResources().getDisplayMetrics().density;
+        setContentView(buildLayout());
+        applyConfigExtras(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        applyConfigExtras(intent);
+        // HOME pressed while already home: return focus to the first dock tile.
+        if (dockRow != null && dockRow.getChildCount() > 0) dockRow.getChildAt(0).requestFocus();
+    }
+
+    /**
+     * Configuration over ADB, used by the setup script:
+     *   am start -n com.eewsd.tvhome/.HomeActivity --es dock "pkg1,pkg2" --ez refresh_wallpapers true
+     */
+    private void applyConfigExtras(Intent i) {
+        if (i == null) return;
+        String dock = i.getStringExtra("dock");
+        if (dock != null) {
+            Apps.setDockCsv(this, dock);
+            buildDock();
+        }
+        if (i.getBooleanExtra("refresh_wallpapers", false)) {
+            Apps.prefs(this).edit().putLong("wp_last", 0).apply();
+            refreshWallpapersAsync();
+        }
+    }
+
+    private View buildLayout() {
+        FrameLayout root = new FrameLayout(this);
+        root.setBackground(fallbackGradient());
+
+        back = wallpaperView();
+        front = wallpaperView();
+        root.addView(back, match());
+        root.addView(front, match());
+
+        // Bottom scrim so the dock stays readable over bright photos.
+        View scrim = new View(this);
+        scrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+                new int[]{Color.argb(190, 0, 0, 0), Color.argb(60, 0, 0, 0), Color.TRANSPARENT}));
+        FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, px(380), Gravity.BOTTOM);
+        root.addView(scrim, sp);
+
+        // Clock, top right.
+        LinearLayout clock = new LinearLayout(this);
+        clock.setOrientation(LinearLayout.VERTICAL);
+        clock.setGravity(Gravity.END);
+        TextClock time = new TextClock(this);
+        time.setFormat12Hour("h:mm");
+        time.setFormat24Hour("HH:mm");
+        time.setTextColor(Color.WHITE);
+        time.setTextSize(44);
+        time.setShadowLayer(12, 0, 2, Color.argb(160, 0, 0, 0));
+        TextClock date = new TextClock(this);
+        date.setFormat12Hour("EEEE d MMMM");
+        date.setFormat24Hour("EEEE d MMMM");
+        date.setTextColor(Color.argb(230, 255, 255, 255));
+        date.setTextSize(16);
+        date.setShadowLayer(10, 0, 1, Color.argb(160, 0, 0, 0));
+        clock.addView(time);
+        clock.addView(date);
+        FrameLayout.LayoutParams cp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.END);
+        cp.setMargins(0, px(36), px(56), 0);
+        root.addView(clock, cp);
+
+        // Dock, bottom centre.
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.VERTICAL);
+        bottom.setGravity(Gravity.CENTER_HORIZONTAL);
+
+        focusLabel = new TextView(this);
+        focusLabel.setTextColor(Color.WHITE);
+        focusLabel.setTextSize(18);
+        focusLabel.setShadowLayer(10, 0, 1, Color.BLACK);
+        focusLabel.setGravity(Gravity.CENTER);
+        bottom.addView(focusLabel, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        HorizontalScrollView hs = new HorizontalScrollView(this);
+        hs.setHorizontalScrollBarEnabled(false);
+        hs.setClipChildren(false);
+        hs.setClipToPadding(false);
+        hs.setFillViewport(false);
+        dockRow = new LinearLayout(this);
+        dockRow.setOrientation(LinearLayout.HORIZONTAL);
+        dockRow.setGravity(Gravity.CENTER);
+        dockRow.setClipChildren(false);
+        dockRow.setClipToPadding(false);
+        dockRow.setPadding(px(48), px(28), px(48), px(28));
+        hs.addView(dockRow);
+        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        hp.gravity = Gravity.CENTER_HORIZONTAL;
+        bottom.addView(hs, hp);
+
+        FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
+        bp.bottomMargin = px(40);
+        root.setClipChildren(false);
+        bottom.setClipChildren(false);
+        root.addView(bottom, bp);
+        return root;
+    }
+
+    private void buildDock() {
+        dockRow.removeAllViews();
+        PackageManager pm = getPackageManager();
+        List<Apps.App> all = Apps.all(this);
+        for (String pkg : Apps.dock(this)) {
+            Apps.App a = Apps.find(all, pkg);
+            if (a == null) continue; // not installed or disabled
+            Tile t = new Tile(this, a.banner(pm), a.icon(pm), a.label);
+            t.setOnClickListener(v -> {
+                if (!Apps.launch(this, a.pkg)) toast("Can't open " + a.label);
+            });
+            t.setOnLongClickListener(v -> {
+                editDockItem(a);
+                return true;
+            });
+            addDockTile(t);
+        }
+        Tile allApps = new Tile(this, null, getDrawable(android.R.drawable.ic_dialog_dialer), "All Apps");
+        allApps.setOnClickListener(v -> startActivity(new Intent(this, AllAppsActivity.class)));
+        addDockTile(allApps);
+
+        Tile settings = new Tile(this, null, getDrawable(android.R.drawable.ic_menu_preferences), "Settings");
+        settings.setOnClickListener(v -> {
+            try {
+                startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (RuntimeException e) {
+                toast("Settings not available");
+            }
+        });
+        addDockTile(settings);
+
+        dockRow.getChildAt(0).requestFocus();
+    }
+
+    private void addDockTile(Tile t) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(240), px(135));
+        lp.setMargins(px(14), 0, px(14), 0);
+        t.setOnFocusChangeListener(chain(t.getOnFocusChangeListener(), (v, has) -> {
+            if (has) focusLabel.setText(t.label());
+        }));
+        dockRow.addView(t, lp);
+    }
+
+    private static View.OnFocusChangeListener chain(View.OnFocusChangeListener a, View.OnFocusChangeListener b) {
+        return (v, has) -> {
+            if (a != null) a.onFocusChange(v, has);
+            b.onFocusChange(v, has);
+        };
+    }
+
+    private void editDockItem(Apps.App a) {
+        String[] opts = {"Move left", "Move right", "Remove from dock"};
+        new AlertDialog.Builder(this)
+                .setTitle(a.label)
+                .setItems(opts, (d, which) -> {
+                    if (which == 0) Apps.moveInDock(this, a.pkg, -1);
+                    else if (which == 1) Apps.moveInDock(this, a.pkg, 1);
+                    else Apps.toggleDock(this, a.pkg);
+                    buildDock();
+                })
+                .show();
+    }
+
+    // ---- wallpapers ----
+
+    private ImageView wallpaperView() {
+        ImageView v = new ImageView(this);
+        v.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        v.setAlpha(0f);
+        return v;
+    }
+
+    private GradientDrawable fallbackGradient() {
+        return new GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                new int[]{Color.rgb(18, 44, 52), Color.rgb(32, 72, 58), Color.rgb(12, 24, 30)});
+    }
+
+    private void nextWallpaper() {
+        if (wallpapers == null || wallpapers.isEmpty()) wallpapers = Wallpapers.list(this);
+        if (wallpapers.isEmpty()) return;
+        final File f = wallpapers.get(wpIndex++ % wallpapers.size());
+        DisplayMetrics m = getResources().getDisplayMetrics();
+        final int w = Math.max(m.widthPixels, m.heightPixels), h = Math.min(m.widthPixels, m.heightPixels);
+        io.execute(() -> {
+            Bitmap bmp = Wallpapers.decode(f, w, h);
+            if (bmp == null) {
+                f.delete();
+                wallpapers = null;
+                return;
+            }
+            main.post(() -> showWallpaper(bmp));
+        });
+    }
+
+    /** Back layer holds the current photo while the new one fades in on the front layer. */
+    private void showWallpaper(Bitmap bmp) {
+        if (isDestroyed()) {
+            bmp.recycle();
+            return;
+        }
+        front.animate().cancel();
+        Bitmap stale = backBmp;
+        if (frontBmp != null) {
+            back.setImageBitmap(frontBmp);
+            back.setAlpha(1f);
+            backBmp = frontBmp;
+        }
+        if (stale != null && stale != backBmp) stale.recycle();
+        frontBmp = bmp;
+        front.setAlpha(0f);
+        front.setImageBitmap(bmp);
+        front.animate().alpha(1f).setDuration(FADE_MS).withEndAction(() -> {
+            back.setAlpha(0f);
+            back.setImageDrawable(null);
+            Bitmap old = backBmp;
+            backBmp = null;
+            if (old != null && old != frontBmp) old.recycle();
+        }).start();
+    }
+
+    private void refreshWallpapersAsync() {
+        io.execute(() -> {
+            int n = Wallpapers.refresh(this);
+            if (n > 0) main.post(() -> {
+                boolean first = frontBmp == null;
+                wallpapers = null;
+                if (first && resumed) nextWallpaper();
+            });
+        });
+    }
+
+    // ---- lifecycle ----
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        resumed = true;
+        buildDock();
+        wallpapers = null;
+        if (frontBmp == null) nextWallpaper();
+        main.removeCallbacks(rotate);
+        main.postDelayed(rotate, ROTATE_MS);
+        if (Wallpapers.needsRefresh(this)) refreshWallpapersAsync();
+    }
+
+    @Override
+    protected void onPause() {
+        resumed = false;
+        main.removeCallbacks(rotate);
+        super.onPause();
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_UI_HIDDEN && backBmp != null) {
+            back.setImageDrawable(null);
+            backBmp.recycle();
+            backBmp = null;
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        main.removeCallbacksAndMessages(null);
+        io.shutdownNow();
+        super.onDestroy();
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, KeyEvent event) {
+        if (keyCode == KeyEvent.KEYCODE_BACK) return true; // home has nowhere to go back to
+        if (keyCode == KeyEvent.KEYCODE_MENU) {
+            View f = getCurrentFocus();
+            if (f != null) f.performLongClick();
+            return true;
+        }
+        return super.onKeyDown(keyCode, event);
+    }
+
+    @Override
+    public void onBackPressed() {
+        // Intentionally empty: stay on the home screen.
+    }
+
+    private FrameLayout.LayoutParams match() {
+        return new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+    }
+
+    private int px(int dpVal) {
+        return Math.round(dpVal * dp);
+    }
+
+    private void toast(String s) {
+        Toast.makeText(this, s, Toast.LENGTH_SHORT).show();
+    }
+}

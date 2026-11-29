@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+# Fake Google TV for dry-running the scripts. State in $MOCK_STATE.
+import sys, os, json, base64
+S=os.environ["MOCK_STATE"]; F=os.path.join(S,"tv.json")
+GTV="com.google.android.apps.tv.launcherx/.HomeActivity"
+if not os.path.exists(F):
+    pk={p:True for p in ["com.google.android.apps.tv.launcherx","com.google.android.tungsten.setupwraith",
+     "com.google.android.katniss","com.android.vending","com.google.android.gms","com.google.android.feedback",
+     "com.google.android.play.games","com.android.printspooler","com.google.android.apps.tv.dreamx",
+     "com.google.android.apps.mediashell","com.google.android.youtube.tv","com.netflix.ninja",
+     "com.amazon.amazonvideo.livingroom","com.google.android.youtube.tvmusic","com.spotify.tv.android"]}
+    json.dump({"pk":pk,"set":{"global":{"window_animation_scale":"1.0"}},"home":None,"focus":"com.google.android.apps.tv.launcherx"},open(F,"w"))
+st=json.load(open(F)); a=sys.argv[1:]
+def save(): json.dump(st,open(F,"w"))
+def home():
+    if st["home"] and st["pk"].get(st["home"].split("/")[0]): return st["home"]
+    if st["pk"]["com.google.android.apps.tv.launcherx"]: return GTV
+    if st["pk"].get("com.eewsd.tvhome"): return "com.eewsd.tvhome/.HomeActivity"
+    return "com.google.android.tungsten.setupwraith/.Fallback"
+if a and a[0]=="-s": a=a[2:]
+c=a[0] if a else ""
+if c=="connect": print("connected to "+a[1]); sys.exit()
+if c=="get-state": print("device"); sys.exit()
+if c in("mdns",): sys.exit(1)
+if c=="install": st["pk"]["com.eewsd.tvhome"]=True; save(); print("Success"); sys.exit()
+if c=="uninstall": st["pk"].pop(a[1],None); save(); print("Success"); sys.exit()
+if c=="push": sys.exit()
+if c=="exec-out":
+    sys.stdout.buffer.write(b"\x89PNG\r\n\x1a\n"+b"0"*100); sys.exit()
+if c!="shell": sys.exit(0)
+a=a[1:]; cmd=" ".join(a)
+pk=st["pk"]
+if a[:3]==["pm","list","packages"]:
+    fl=a[3:]
+    for p,e in sorted(pk.items()):
+        if "-e" in fl and not e: continue
+        if "-d" in fl and e: continue
+        if "-3" in fl and not (p.startswith("com.netflix") or p.startswith("com.spotify") or p.startswith("com.amazon") or p=="com.eewsd.tvhome"): continue
+        print("package:"+p)
+elif a[:2]==["pm","disable-user"]:
+    p=a[-1]
+    if p=="com.google.android.gms": print("Error: protected")
+    else: pk[p]=False; print(f"Package {p} new state: disabled-user")
+elif a[:2]==["pm","enable"]: pk[a[-1]]=True; print("enabled")
+elif a[:2]==["pm","path"]: print("package:/data/app/x/base.apk" if pk.get(a[2]) else "")
+elif a[:2]==["settings","get"]: print(st["set"].get(a[2],{}).get(a[3],"null"))
+elif a[:2]==["settings","put"]: st["set"].setdefault(a[2],{})[a[3]]=a[4]
+elif a[:2]==["settings","delete"]: st["set"].get(a[2],{}).pop(a[3],None)
+elif a[:2]==["settings","list"]: [print(f"{k}={v}") for k,v in st["set"].get(a[2],{}).items()] or print("x=1")
+elif cmd.startswith("cmd package resolve-activity"): print("priority=0\n"+home())
+elif cmd.startswith("cmd package query-activities"):
+    for p in ["com.google.android.youtube.tv","com.netflix.ninja","com.spotify.tv.android","com.eewsd.tvhome"]:
+        if pk.get(p): print(p+"/.Main")
+elif cmd.startswith("cmd package set-home-activity"):
+    st["home"]=a[-1]  # but Google TV ignores it while launcherx enabled (realistic worst case)
+elif cmd.startswith("input keyevent KEYCODE_HOME"):
+    h=home()
+    if pk["com.google.android.apps.tv.launcherx"]: h=GTV
+    elif os.environ.get("MOCK_STUCK") and pk["com.google.android.tungsten.setupwraith"]: h="com.google.android.tungsten.setupwraith/.X"
+    st["focus"]=h.split("/")[0]
+elif cmd.startswith("am start -n com.eewsd.tvhome"): st["focus"]="com.eewsd.tvhome"
+elif a[:2]==["dumpsys","window"]: print(f"  mCurrentFocus=Window{{1 u0 {st['focus']}/{st['focus']}.Act}}")
+elif a[:1]==["ls"] and "downloaded" in cmd: print("wp_1.jpg\nwp_2.jpg")
+elif a[:1]==["getprop"]: print("Google Chromecast" if len(a)>1 else "[ro.product.model]: [Chromecast]")
+elif a[:1]==["dumpsys"]: print("meminfo")
+save()
