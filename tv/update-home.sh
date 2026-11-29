@@ -19,7 +19,7 @@ ash am force-stop "$HOME_PKG" >/dev/null
 info "Deleting old wallpapers on the TV ..."
 ash rm -rf "$APPDIR/downloaded" "$APPDIR/wallpapers" >/dev/null
 ash mkdir -p "$APPDIR/wallpapers" >/dev/null
-left="$(ash ls "$APPDIR/downloaded" 2>/dev/null | grep -c . || true)"
+left="$(ash "ls $APPDIR/downloaded 2>/dev/null" | grep -c '\.jpg$' || true)"
 [ "${left:-0}" = 0 ] && ok "Old wallpapers deleted" || warn "$left old files still there"
 
 shopt -s nullglob nocaseglob
@@ -34,11 +34,11 @@ else
 fi
 
 ash am start -n "$HOME_COMPONENT" --ez refresh_wallpapers true >/dev/null
-info "Waiting up to 2 min for new wallpapers to download on the TV ..."
+info "Waiting up to 90 s for new wallpapers to download on the TV ..."
 n=0
-for i in $(seq 1 24); do
-  n="$(ash ls "$APPDIR/downloaded" 2>/dev/null | grep -c '\.jpg$' || true)"
-  [ "${n:-0}" -ge 3 ] && break
+for i in $(seq 1 18); do
+  n="$(ash "ls $APPDIR/downloaded 2>/dev/null" | grep -c '\.jpg$' || true)"
+  [ "${n:-0}" -ge 1 ] && break
   sleep 5
 done
 if [ "${n:-0}" -ge 1 ]; then
