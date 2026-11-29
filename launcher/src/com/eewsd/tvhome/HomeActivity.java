@@ -51,9 +51,9 @@ public final class HomeActivity extends Activity {
     private static final int DOCK_TILE_W_DP = 184;
     private static final int DOCK_TILE_DP = 104;   // tile height (16:9)
     /** Top edge of the selected tile, measured up from the bottom of the screen. */
-    private static final int DOCK_TOP_DP = 250;
+    private static final int DOCK_TOP_DP = 170;
     /** The wheel needs at least this many tiles to look round; short docks are repeated. */
-    private static final int WHEEL_MIN_TILES = 16;
+    private static final int WHEEL_MIN_TILES = 24;
     private Carousel dock;
     private TextView focusLabel;
     private List<File> wallpapers;
@@ -186,7 +186,7 @@ public final class HomeActivity extends Activity {
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
         // Name sits just under the top tile of the wheel.
-        bp.bottomMargin = px(DOCK_TOP_DP - DOCK_TILE_DP - 50);
+        bp.bottomMargin = px(Math.max(8, DOCK_TOP_DP - DOCK_TILE_DP - 46));
         root.setClipChildren(false);
         bottom.setClipChildren(false);
         root.addView(bottom, bp);

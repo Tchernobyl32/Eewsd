@@ -24,6 +24,8 @@ final class Carousel extends FrameLayout {
     }
 
     private final int tileW, tileH;
+    /** 1 = round wheel; smaller = flatter arc with less tilt. */
+    private static final float FLATNESS = 0.45f;
     private final int topFromBottom;   // distance from the view's bottom to the top tile's top edge
     private final ValueAnimator anim = ValueAnimator.ofFloat(0f, 1f);
     private float pos;      // animated position, in tiles
@@ -112,7 +114,7 @@ final class Carousel extends FrameLayout {
         float r = (float) Math.max(1.15 * tileW / stepRad, getWidth() * 0.40);
         float cx = getWidth() / 2f;
         float topY = getHeight() - topFromBottom + tileH / 2f;  // centre of the top tile
-        float wheelCy = topY + r;
+        float flat = FLATNESS;
         for (int i = 0; i < n; i++) {
             View c = getChildAt(i);
             float d = i - pos;
@@ -120,13 +122,15 @@ final class Carousel extends FrameLayout {
             double th = d * stepRad;                            // 0 = top of the wheel
             double cos = Math.cos(th);
             float x = cx + (float) (r * Math.sin(th));
-            float y = wheelCy - (float) (r * cos);
-            float scale = (float) (0.72 + 0.28 * Math.max(0, Math.cos(Math.min(Math.abs(th) * 1.6, Math.PI / 2))));
+            // Flattened circle (ellipse): tiles drop and tilt less than on a round wheel.
+            float y = topY + flat * (float) (r * (1 - cos));
+            float ad = Math.abs(d);
+            float scale = 1f - 0.14f * Math.min(ad, 1f) - 0.08f * clamp(ad - 1f) - 0.06f * clamp(ad - 2f);
             c.setPivotX(tileW / 2f);
             c.setPivotY(tileH / 2f);
             c.setScaleX(scale);
             c.setScaleY(scale);
-            c.setRotation((float) Math.toDegrees(th));
+            c.setRotation((float) Math.toDegrees(Math.atan2(flat * Math.sin(th), cos)));
             c.setTranslationX(x - tileW / 2f);
             c.setTranslationY(y - tileH / 2f);
             // Lower half of the wheel is never seen: fade out before the tiles get there.
