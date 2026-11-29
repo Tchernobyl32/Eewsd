@@ -130,7 +130,18 @@ current_home() {
       -c android.intent.category.HOME | tail -1
 }
 
+# Package of the app on screen. Retries: right after a key press the TV can briefly
+# report no focused window ("mCurrentFocus=null").
 focused_pkg() {
-  ash dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus|mFocusedApp' \
-    | sed -E 's#.* ([A-Za-z0-9_.]+)/.*#\1#'
+  local p="" try
+  for try in 1 2 3 4 5 6; do
+    p="$(ash dumpsys activity activities 2>/dev/null \
+          | grep -m1 -E 'topResumedActivity|mResumedActivity|ResumedActivity:' \
+          | grep -oE '[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+' | head -1 | cut -d/ -f1)"
+    [ -z "$p" ] && p="$(ash dumpsys window 2>/dev/null | grep -m1 -E 'mCurrentFocus=Window' \
+          | grep -oE '[A-Za-z0-9_.]+/[A-Za-z0-9_.$]+' | head -1 | cut -d/ -f1)"
+    [ -n "$p" ] && break
+    sleep 1
+  done
+  echo "$p"
 }

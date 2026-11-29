@@ -59,7 +59,12 @@ elif cmd.startswith("input keyevent KEYCODE_HOME"):
     elif os.environ.get("MOCK_STUCK") and pk["com.google.android.tungsten.setupwraith"]: h="com.google.android.tungsten.setupwraith/.X"
     st["focus"]=h.split("/")[0]
 elif cmd.startswith("am start -n com.eewsd.tvhome"): st["focus"]="com.eewsd.tvhome"
-elif a[:2]==["dumpsys","window"]: print(f"  mCurrentFocus=Window{{1 u0 {st['focus']}/{st['focus']}.Act}}")
+elif a[:3]==["dumpsys","activity","activities"]:
+    # Like a real TV right after a key press: first call reports nothing resumed.
+    st["acalls"]=st.get("acalls",0)+1
+    if st["acalls"]%2: print("  topResumedActivity=null")
+    else: print(f"  topResumedActivity=ActivityRecord{{a1 u0 {st['focus']}/.Act t9}}")
+elif a[:2]==["dumpsys","window"]: print("  mCurrentFocus=null")
 elif a[:1]==["ls"] and "downloaded" in cmd: print("wp_1.jpg\nwp_2.jpg")
 elif a[:1]==["getprop"]: print("Google Chromecast" if len(a)>1 else "[ro.product.model]: [Chromecast]")
 elif a[:1]==["dumpsys"]: print("meminfo")
