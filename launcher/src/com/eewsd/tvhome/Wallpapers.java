@@ -26,8 +26,9 @@ import java.util.List;
  * Wallpaper sources, in priority order:
  *  1. Your own images, pushed to /sdcard/Android/data/com.eewsd.tvhome/files/wallpapers/
  *     (tv/update-home.sh copies everything in the repo's wallpapers/ folder there).
- *  2. A cache (/sdcard/Android/data/com.eewsd.tvhome/files/downloaded/) of anime wallpapers
- *     downloaded on the TV from Wallhaven: mostly black-and-white / manga / minimal, some colour.
+ *  2. A cache (/sdcard/Android/data/com.eewsd.tvhome/files/downloaded/) of wallpapers downloaded
+ *     on the TV from Wallhaven, only these themes: JJK, One Piece, Chainsaw Man, Demon Slayer,
+ *     Berserk, Vinland Saga, Batman, Spider-Man, classical statues, dark paintings.
  *     Safe-for-work only, landscape, at least 1920x1080.
  * Downloads happen at most once a day, in the background, and are capped on disk.
  */
@@ -39,20 +40,24 @@ final class Wallpapers {
     private static final int MAX_CACHED = 30;
     private static final int PER_REFRESH = 12;
     /** Bump when the sources change: the old downloaded cache is then cleared once. */
-    private static final String STYLE = "anime-mono-batman-v1";
+    private static final String STYLE = "themes-v2";
     /**
-     * Wallhaven searches: {query, categories}. Categories: 010 = anime, 110 = general + anime
-     * (Batman is filed under general). Repeats weight the mix: mostly black-and-white / manga /
-     * minimal, some Batman, a little colour anime.
+     * Wallhaven searches: {query, categories}. Categories: 010 = anime, 100 = general,
+     * 110 = general + anime. Only these themes are downloaded.
      */
     private static final String[][] QUERIES = {
-            {"monochrome", "010"},
-            {"monochrome", "010"},
-            {"manga", "010"},
-            {"minimalism", "010"},
-            {"batman+monochrome", "110"},
-            {"batman", "110"},
-            {"anime", "010"},
+            {"Jujutsu%20Kaisen", "010"},
+            {"One%20Piece", "010"},
+            {"Chainsaw%20Man", "010"},
+            {"Kimetsu%20no%20Yaiba", "010"},   // Demon Slayer
+            {"Berserk", "010"},
+            {"Vinland%20Saga", "010"},
+            {"Batman", "110"},
+            {"Spider-Man", "110"},
+            {"statue", "100"},                 // Greek / classical statues
+            {"sculpture", "100"},
+            {"selective%20coloring", "100"},   // dark images with one colour accent
+            {"oil%20painting", "100"},
     };
 
     private Wallpapers() {}
@@ -158,7 +163,7 @@ final class Wallpapers {
         List<String> out = new ArrayList<>();
         List<String[]> qs = new ArrayList<>(Arrays.asList(QUERIES));
         Collections.shuffle(qs);
-        for (String[] q : qs.subList(0, 3)) {
+        for (String[] q : qs.subList(0, 4)) {
             // purity=100: safe for work only. sorting=random.
             String api = "https://wallhaven.cc/api/v1/search?q=" + q[0]
                     + "&categories=" + q[1] + "&purity=100&ratios=landscape&atleast=1920x1080&sorting=random";

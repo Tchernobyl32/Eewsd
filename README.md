@@ -73,7 +73,8 @@ If the TV ever gets stuck without a home screen, `tv/restore.sh` fixes it over A
   1. Your own images: put `.jpg`/`.png`/`.webp` files in `wallpapers/`, then run `tv/update-home.sh`.
      Portrait (phone) images are shown whole on black instead of cropped.
   2. Wallpapers downloaded on the TV from Wallhaven (safe-for-work only, landscape, 1920x1080+):
-     mostly monochrome / manga / minimal anime, some Batman, a little colour anime.
+     only JJK, One Piece, Chainsaw Man, Demon Slayer, Berserk, Vinland Saga, Batman,
+     Spider-Man, classical statues and dark paintings with a colour accent.
      Refreshed once a day, max 30 cached.
   3. A black gradient while offline.
 - `tv/update-home.sh` installs the latest APK, deletes all old wallpapers on the TV, pushes
