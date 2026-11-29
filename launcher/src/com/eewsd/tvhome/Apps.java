@@ -38,6 +38,21 @@ final class Apps {
         Drawable icon(PackageManager pm) {
             return activity.loadIcon(pm);
         }
+
+        /** Sharpest available icon, so it stays crisp at dock size on a 4K screen. */
+        Drawable hiResIcon(PackageManager pm) {
+            try {
+                int id = activity.getIconResource();
+                if (id != 0) {
+                    android.content.res.Resources r = pm.getResourcesForApplication(activity.applicationInfo);
+                    Drawable d = r.getDrawableForDensity(id, android.util.DisplayMetrics.DENSITY_XXXHIGH, null);
+                    if (d != null) return d;
+                }
+            } catch (Exception ignored) {
+                // fall back below
+            }
+            return activity.loadIcon(pm);
+        }
     }
 
     /** Default dock: YouTube, Netflix, Prime Video. Only installed ones are shown. */

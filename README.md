@@ -64,7 +64,9 @@ If the TV ever gets stuck without a home screen, `tv/restore.sh` fixes it over A
 ## TV Home
 
 - Dock: YouTube, Netflix, Prime Video by default (only installed ones show), plus **All Apps** and **Settings**.
-- **Hold OK** (or press Menu) on a dock tile to move it or remove it. In All Apps, hold OK to add or remove an app.
+  It is a carousel: the selected app stays in the centre and the row slides under it, with
+  icons shrinking and fading away from the centre. Its name shows underneath.
+- **Hold OK** (or press Menu) on the centre app to move it or remove it. In All Apps, hold OK to add or remove an app.
 - Look: black and white, film grain, thin clock, red accent. App tiles are grey until focused.
 - Wallpapers crossfade every 45 s:
   1. Your own images: put `.jpg`/`.png`/`.webp` files in `wallpapers/`, then run `tv/update-home.sh`.

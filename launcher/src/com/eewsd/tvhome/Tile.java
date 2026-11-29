@@ -9,18 +9,23 @@ import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.Drawable;
+import android.os.Build;
 import android.view.View;
 import android.view.ViewOutlineProvider;
 
 /**
- * A rounded 16:9 app tile. Draws the app's TV banner, or its icon centred on a
- * tinted card when there is no banner. Grows and lifts when focused.
+ * A rounded app tile. Two looks:
+ *  - 16:9 (All Apps grid): the app's TV banner, or its icon and name on a dark card.
+ *  - square (home dock carousel): the app icon filling a rounded square.
+ * Grey when idle, full colour when focused or selected.
  */
 final class Tile extends View {
 
     private final Drawable art;
     private final boolean isBanner;
+    private final boolean square;
     private final String label;
     private final float radius;
     private final Paint cardPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -29,12 +34,22 @@ final class Tile extends View {
     private final RectF rect = new RectF();
 
     Tile(Context ctx, Drawable banner, Drawable icon, String label) {
+        this(ctx, banner, icon, label, false);
+    }
+
+    /** Square icon tile for the dock carousel. */
+    static Tile square(Context ctx, Drawable icon, String label) {
+        return new Tile(ctx, null, icon, label, true);
+    }
+
+    private Tile(Context ctx, Drawable banner, Drawable icon, String label, boolean square) {
         super(ctx);
+        this.square = square;
         this.isBanner = banner != null;
         this.art = banner != null ? banner : icon;
         this.label = label;
         float dp = ctx.getResources().getDisplayMetrics().density;
-        radius = 10 * dp;
+        radius = (square ? 22 : 10) * dp;
         cardPaint.setColor(Color.argb(190, 12, 12, 12));
         ringPaint.setStyle(Paint.Style.STROKE);
         ringPaint.setStrokeWidth(2 * dp);
@@ -87,9 +102,13 @@ final class Tile extends View {
     @Override
     protected void onDraw(Canvas c) {
         int w = getWidth(), h = getHeight();
-        if (art != null) art.setColorFilter(isFocused() ? null : GREY);
+        boolean on = isFocused() || isSelected();
+        if (art != null) art.setColorFilter(on ? null : GREY);
         rect.set(0, 0, w, h);
-        if (isBanner && art != null) {
+        if (square) {
+            c.drawRoundRect(rect, radius, radius, cardPaint);
+            if (art != null) drawSquareIcon(c, w, h, on);
+        } else if (isBanner && art != null) {
             art.setBounds(0, 0, w, h);
             art.draw(c);
         } else {
@@ -108,10 +127,31 @@ final class Tile extends View {
             if (!t.equals(label)) t = t + "…";
             c.drawText(t, w / 2f, h * 0.86f, textPaint);
         }
-        if (isFocused()) {
+        if (on && !square) {
             float half = ringPaint.getStrokeWidth() / 2;
             rect.inset(half, half);
             c.drawRoundRect(rect, radius, radius, ringPaint);
+        }
+    }
+
+    /** Adaptive icons fill the tile edge to edge; older icons sit centred on the card. */
+    private void drawSquareIcon(Canvas c, int w, int h, boolean on) {
+        if (Build.VERSION.SDK_INT >= 26 && art instanceof AdaptiveIconDrawable) {
+            AdaptiveIconDrawable ad = (AdaptiveIconDrawable) art;
+            // Layers are 108 units with a 72-unit visible core: draw at 1.5x so the core fills.
+            int ex = w / 4, ey = h / 4;
+            Drawable[] layers = {ad.getBackground(), ad.getForeground()};
+            for (Drawable d : layers) {
+                if (d == null) continue;
+                d.setColorFilter(on ? null : GREY);
+                d.setBounds(-ex, -ey, w + ex, h + ey);
+                d.draw(c);
+            }
+        } else {
+            int s = (int) (Math.min(w, h) * 0.72f);
+            int l = (w - s) / 2, t = (h - s) / 2;
+            art.setBounds(l, t, l + s, t + s);
+            art.draw(c);
         }
     }
 }

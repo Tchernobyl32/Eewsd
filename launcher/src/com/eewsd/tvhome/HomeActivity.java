@@ -21,7 +21,6 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextClock;
@@ -29,6 +28,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.File;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.ExecutorService;
@@ -46,7 +46,8 @@ public final class HomeActivity extends Activity {
     private float dp;
     private ImageView front, back; // fixed z-order: back below front
     private Bitmap frontBmp, backBmp;
-    private LinearLayout dockRow;
+    private static final int DOCK_TILE_DP = 132;
+    private Carousel dock;
     private TextView focusLabel;
     private List<File> wallpapers;
     private int wpIndex;
@@ -72,7 +73,10 @@ public final class HomeActivity extends Activity {
         super.onNewIntent(intent);
         applyConfigExtras(intent);
         // HOME pressed while already home: return focus to the first dock tile.
-        if (dockRow != null && dockRow.getChildCount() > 0) dockRow.getChildAt(0).requestFocus();
+        if (dock != null && dock.getChildCount() > 0) {
+            dock.setItems(childrenOf(dock), 0);
+            dock.requestFocus();
+        }
     }
 
     /**
@@ -153,6 +157,15 @@ public final class HomeActivity extends Activity {
         bottom.setOrientation(LinearLayout.VERTICAL);
         bottom.setGravity(Gravity.CENTER_HORIZONTAL);
 
+        // Carousel dock: selected app in the centre, the row slides under it.
+        dock = new Carousel(this, px(DOCK_TILE_DP));
+        dock.setListener(i -> {
+            View v = dock.selectedView();
+            if (v instanceof Tile) focusLabel.setText(((Tile) v).label());
+        });
+        bottom.addView(dock, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, px(DOCK_TILE_DP + 40)));
+
         focusLabel = new TextView(this);
         focusLabel.setTextColor(Color.WHITE);
         focusLabel.setTextSize(13);
@@ -163,30 +176,13 @@ public final class HomeActivity extends Activity {
         focusLabel.setGravity(Gravity.CENTER);
         bottom.addView(focusLabel, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        // Thin red accent under the label, like the red in the reference art.
+        // Thin red accent under the name, like the red in the reference art.
         View accent = new View(this);
         accent.setBackgroundColor(ACCENT);
         LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(px(28), px(2));
         ap.gravity = Gravity.CENTER_HORIZONTAL;
         ap.topMargin = px(6);
         bottom.addView(accent, ap);
-
-        HorizontalScrollView hs = new HorizontalScrollView(this);
-        hs.setHorizontalScrollBarEnabled(false);
-        hs.setClipChildren(false);
-        hs.setClipToPadding(false);
-        hs.setFillViewport(false);
-        dockRow = new LinearLayout(this);
-        dockRow.setOrientation(LinearLayout.HORIZONTAL);
-        dockRow.setGravity(Gravity.CENTER);
-        dockRow.setClipChildren(false);
-        dockRow.setClipToPadding(false);
-        dockRow.setPadding(px(48), px(28), px(48), px(28));
-        hs.addView(dockRow);
-        LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hp.gravity = Gravity.CENTER_HORIZONTAL;
-        bottom.addView(hs, hp);
 
         FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM);
@@ -198,13 +194,17 @@ public final class HomeActivity extends Activity {
     }
 
     private void buildDock() {
-        dockRow.removeAllViews();
+        buildDock(dock.index());
+    }
+
+    private void buildDock(int keep) {
         PackageManager pm = getPackageManager();
         List<Apps.App> all = Apps.all(this);
+        List<View> tiles = new ArrayList<>();
         for (String pkg : Apps.dock(this)) {
             Apps.App a = Apps.find(all, pkg);
             if (a == null) continue; // not installed or disabled
-            Tile t = new Tile(this, a.banner(pm), a.icon(pm), a.label);
+            Tile t = Tile.square(this, a.hiResIcon(pm), a.label);
             t.setOnClickListener(v -> {
                 if (!Apps.launch(this, a.pkg)) toast("Can't open " + a.label);
             });
@@ -212,13 +212,13 @@ public final class HomeActivity extends Activity {
                 editDockItem(a);
                 return true;
             });
-            addDockTile(t);
+            tiles.add(t);
         }
-        Tile allApps = new Tile(this, null, getDrawable(android.R.drawable.ic_dialog_dialer), "All Apps");
+        Tile allApps = Tile.square(this, getDrawable(android.R.drawable.ic_dialog_dialer), "All Apps");
         allApps.setOnClickListener(v -> startActivity(new Intent(this, AllAppsActivity.class)));
-        addDockTile(allApps);
+        tiles.add(allApps);
 
-        Tile settings = new Tile(this, null, getDrawable(android.R.drawable.ic_menu_preferences), "Settings");
+        Tile settings = Tile.square(this, getDrawable(android.R.drawable.ic_menu_preferences), "Settings");
         settings.setOnClickListener(v -> {
             try {
                 startActivity(new Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
@@ -226,25 +226,16 @@ public final class HomeActivity extends Activity {
                 toast("Settings not available");
             }
         });
-        addDockTile(settings);
+        tiles.add(settings);
 
-        dockRow.getChildAt(0).requestFocus();
+        dock.setItems(tiles, keep);
+        dock.requestFocus();
     }
 
-    private void addDockTile(Tile t) {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(px(240), px(135));
-        lp.setMargins(px(14), 0, px(14), 0);
-        t.setOnFocusChangeListener(chain(t.getOnFocusChangeListener(), (v, has) -> {
-            if (has) focusLabel.setText(t.label());
-        }));
-        dockRow.addView(t, lp);
-    }
-
-    private static View.OnFocusChangeListener chain(View.OnFocusChangeListener a, View.OnFocusChangeListener b) {
-        return (v, has) -> {
-            if (a != null) a.onFocusChange(v, has);
-            b.onFocusChange(v, has);
-        };
+    private static List<View> childrenOf(ViewGroup g) {
+        List<View> out = new ArrayList<>();
+        for (int i = 0; i < g.getChildCount(); i++) out.add(g.getChildAt(i));
+        return out;
     }
 
     private void editDockItem(Apps.App a) {
@@ -252,10 +243,11 @@ public final class HomeActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle(a.label)
                 .setItems(opts, (d, which) -> {
+                    int at = dock.index();
                     if (which == 0) Apps.moveInDock(this, a.pkg, -1);
                     else if (which == 1) Apps.moveInDock(this, a.pkg, 1);
                     else Apps.toggleDock(this, a.pkg);
-                    buildDock();
+                    buildDock(which == 0 ? at - 1 : which == 1 ? at + 1 : at);
                 })
                 .show();
     }
