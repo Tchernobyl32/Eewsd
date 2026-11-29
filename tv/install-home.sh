@@ -2,6 +2,8 @@
 # Installs TV Home, sets up the dock and wallpapers, then (if you agree) makes it the
 # default home screen in place of the ad-filled Google TV home. Checks every step with
 # screenshots, and rolls back on its own if the TV doesn't land on TV Home.
+# Usage: tv/install-home.sh             everything
+#        tv/install-home.sh --home-only only make TV Home the default home screen
 set -uo pipefail
 source "$(dirname "$0")/lib.sh"
 load_tv
@@ -13,6 +15,12 @@ APK="$REPO_DIR/dist/tvhome.apk"
 DEFAULT_DOCK=(com.google.android.youtube.tv com.netflix.ninja com.amazon.amazonvideo.livingroom)
 
 on_tvhome() { [ "$(focused_pkg)" = "$HOME_PKG" ]; }
+
+# --home-only: skip install/dock/wallpapers and only make TV Home the default home.
+home_only=0; [ "${1:-}" = "--home-only" ] && home_only=1
+if [ $home_only = 1 ]; then
+  pkg_exists "$HOME_PKG" || die "TV Home is not installed yet. Run tv/install-home.sh first."
+else
 
 # ---- 1. Install ----
 if [ ! -f "$APK" ]; then
@@ -80,6 +88,8 @@ if [ "${n:-0}" -ge 1 ]; then
 else
   warn "No wallpapers yet (TV offline, or Wikimedia/Bing blocked). A dark gradient shows until they arrive; it retries daily."
 fi
+
+fi  # end of steps 1-4
 
 # ---- 5. Default home ----
 echo
