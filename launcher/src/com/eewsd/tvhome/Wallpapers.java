@@ -23,10 +23,12 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Nature wallpaper sources, in priority order:
- *  1. Your own photos, pushed to /sdcard/Android/data/com.eewsd.tvhome/files/wallpapers/
- *  2. A cache (/sdcard/Android/data/com.eewsd.tvhome/files/downloaded/) of landscape photos downloaded on the TV from Wikimedia Commons
- *     ("Featured pictures of landscapes"), with Bing's daily photo archive as a fallback.
+ * Wallpaper sources, in priority order:
+ *  1. Your own images, pushed to /sdcard/Android/data/com.eewsd.tvhome/files/wallpapers/
+ *     (tv/update-home.sh copies everything in the repo's wallpapers/ folder there).
+ *  2. A cache (/sdcard/Android/data/com.eewsd.tvhome/files/downloaded/) of anime wallpapers
+ *     downloaded on the TV from Wallhaven: mostly black-and-white / manga / minimal, some colour.
+ *     Safe-for-work only, landscape, at least 1920x1080.
  * Downloads happen at most once a day, in the background, and are capped on disk.
  */
 final class Wallpapers {
@@ -36,11 +38,21 @@ final class Wallpapers {
     private static final long REFRESH_MS = 24L * 60 * 60 * 1000;
     private static final int MAX_CACHED = 30;
     private static final int PER_REFRESH = 12;
-    private static final String[] COMMONS_CATEGORIES = {
-            "Featured_pictures_of_landscapes",
-            "Featured_pictures_of_mountains",
-            "Featured_pictures_of_forests",
-            "Featured_pictures_of_waterfalls",
+    /** Bump when the sources change: the old downloaded cache is then cleared once. */
+    private static final String STYLE = "anime-mono-batman-v1";
+    /**
+     * Wallhaven searches: {query, categories}. Categories: 010 = anime, 110 = general + anime
+     * (Batman is filed under general). Repeats weight the mix: mostly black-and-white / manga /
+     * minimal, some Batman, a little colour anime.
+     */
+    private static final String[][] QUERIES = {
+            {"monochrome", "010"},
+            {"monochrome", "010"},
+            {"manga", "010"},
+            {"minimalism", "010"},
+            {"batman+monochrome", "110"},
+            {"batman", "110"},
+            {"anime", "010"},
     };
 
     private Wallpapers() {}
@@ -112,18 +124,15 @@ final class Wallpapers {
     static int refresh(Context ctx) {
         if (!online(ctx)) return 0;
         File dir = cacheDir(ctx);
+        if (!STYLE.equals(Apps.prefs(ctx).getString("wp_style", ""))) {
+            for (File f : images(dir)) f.delete();
+            Apps.prefs(ctx).edit().putString("wp_style", STYLE).apply();
+        }
         List<String> urls = new ArrayList<>();
         try {
-            urls.addAll(commons());
+            urls.addAll(wallhaven());
         } catch (Exception e) {
-            Log.w(TAG, "commons failed", e);
-        }
-        if (urls.size() < 4) {
-            try {
-                urls.addAll(bing());
-            } catch (Exception e) {
-                Log.w(TAG, "bing failed", e);
-            }
+            Log.w(TAG, "wallhaven failed", e);
         }
         Collections.shuffle(urls);
         int saved = 0;
@@ -145,48 +154,23 @@ final class Wallpapers {
         return saved;
     }
 
-    private static List<String> commons() throws Exception {
+    private static List<String> wallhaven() throws Exception {
         List<String> out = new ArrayList<>();
-        List<String> cats = new ArrayList<>(Arrays.asList(COMMONS_CATEGORIES));
-        Collections.shuffle(cats);
-        for (String cat : cats.subList(0, 2)) {
-            String api = "https://commons.wikimedia.org/w/api.php?action=query&format=json"
-                    + "&generator=categorymembers&gcmtype=file&gcmlimit=50"
-                    + "&gcmtitle=Category:" + cat
-                    + "&prop=imageinfo&iiprop=url%7Csize%7Cmime&iiurlwidth=1920";
+        List<String[]> qs = new ArrayList<>(Arrays.asList(QUERIES));
+        Collections.shuffle(qs);
+        for (String[] q : qs.subList(0, 3)) {
+            // purity=100: safe for work only. sorting=random.
+            String api = "https://wallhaven.cc/api/v1/search?q=" + q[0]
+                    + "&categories=" + q[1] + "&purity=100&ratios=landscape&atleast=1920x1080&sorting=random";
             JSONObject root = new JSONObject(new String(get(api), "UTF-8"));
-            JSONObject q = root.optJSONObject("query");
-            if (q == null) continue;
-            JSONObject pages = q.optJSONObject("pages");
-            if (pages == null) continue;
-            JSONArray names = pages.names();
-            if (names == null) continue;
-            for (int i = 0; i < names.length(); i++) {
-                JSONObject p = pages.getJSONObject(names.getString(i));
-                JSONArray ii = p.optJSONArray("imageinfo");
-                if (ii == null || ii.length() == 0) continue;
-                JSONObject info = ii.getJSONObject(0);
-                String mime = info.optString("mime");
-                int w = info.optInt("width"), h = info.optInt("height");
-                String thumb = info.optString("thumburl", null);
-                // Landscape-orientation JPEGs only, so they fill a 16:9 screen nicely.
-                if (thumb != null && "image/jpeg".equals(mime) && w > h * 1.3 && w >= 1600) {
-                    out.add(thumb);
-                }
+            JSONArray data = root.optJSONArray("data");
+            if (data == null) continue;
+            for (int i = 0; i < data.length() && i < 8; i++) {
+                JSONObject w = data.getJSONObject(i);
+                String path = w.optString("path", null);
+                long size = w.optLong("file_size", 0);
+                if (path != null && size > 0 && size < 8_000_000) out.add(path);
             }
-        }
-        return out;
-    }
-
-    private static List<String> bing() throws Exception {
-        List<String> out = new ArrayList<>();
-        JSONObject root = new JSONObject(new String(
-                get("https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=8"), "UTF-8"));
-        JSONArray imgs = root.optJSONArray("images");
-        if (imgs == null) return out;
-        for (int i = 0; i < imgs.length(); i++) {
-            String u = imgs.getJSONObject(i).optString("url", null);
-            if (u != null) out.add(u.startsWith("http") ? u : "https://www.bing.com" + u);
         }
         return out;
     }

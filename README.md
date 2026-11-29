@@ -65,12 +65,16 @@ If the TV ever gets stuck without a home screen, `tv/restore.sh` fixes it over A
 
 - Dock: YouTube, Netflix, Prime Video by default (only installed ones show), plus **All Apps** and **Settings**.
 - **Hold OK** (or press Menu) on a dock tile to move it or remove it. In All Apps, hold OK to add or remove an app.
+- Look: black and white, film grain, thin clock, red accent. App tiles are grey until focused.
 - Wallpapers crossfade every 45 s:
-  1. Your own photos: put `.jpg`/`.png` files in `wallpapers/` before running `install-home.sh`, or
-     `adb push photo.jpg /sdcard/Android/data/com.eewsd.tvhome/files/wallpapers/`.
-  2. Landscape photos downloaded on the TV from Wikimedia Commons featured pictures
-     (Bing's photo of the day as fallback), refreshed once a day, max 30 cached.
-  3. A dark green gradient while offline.
+  1. Your own images: put `.jpg`/`.png`/`.webp` files in `wallpapers/`, then run `tv/update-home.sh`.
+     Portrait (phone) images are shown whole on black instead of cropped.
+  2. Wallpapers downloaded on the TV from Wallhaven (safe-for-work only, landscape, 1920x1080+):
+     mostly monochrome / manga / minimal anime, some Batman, a little colour anime.
+     Refreshed once a day, max 30 cached.
+  3. A black gradient while offline.
+- `tv/update-home.sh` installs the latest APK, deletes all old wallpapers on the TV, pushes
+  `wallpapers/` and downloads a fresh set. Your dock is kept.
 - Fast: 32 KB APK, no libraries, no background services, wallpapers decoded at screen size in RGB_565.
 
 Prebuilt APK: `dist/tvhome.apk`. Build it yourself with `launcher/build.sh` (Android SDK

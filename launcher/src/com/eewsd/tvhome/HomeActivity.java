@@ -6,6 +6,9 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
@@ -27,6 +30,7 @@ import android.widget.Toast;
 
 import java.io.File;
 import java.util.List;
+import java.util.Random;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -97,7 +101,19 @@ public final class HomeActivity extends Activity {
         root.addView(back, match());
         root.addView(front, match());
 
-        // Bottom scrim so the dock stays readable over bright photos.
+        // Manga-style film grain and a vignette over every wallpaper.
+        View grain = new View(this);
+        grain.setBackground(grainTexture());
+        root.addView(grain, match());
+        View vignette = new View(this);
+        GradientDrawable vg = new GradientDrawable();
+        vg.setGradientType(GradientDrawable.RADIAL_GRADIENT);
+        vg.setGradientRadius(getResources().getDisplayMetrics().widthPixels * 0.75f);
+        vg.setColors(new int[]{Color.TRANSPARENT, Color.argb(70, 0, 0, 0), Color.argb(170, 0, 0, 0)});
+        vignette.setBackground(vg);
+        root.addView(vignette, match());
+
+        // Bottom scrim so the dock stays readable over bright images.
         View scrim = new View(this);
         scrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
                 new int[]{Color.argb(190, 0, 0, 0), Color.argb(60, 0, 0, 0), Color.TRANSPARENT}));
@@ -113,13 +129,17 @@ public final class HomeActivity extends Activity {
         time.setFormat12Hour("h:mm");
         time.setFormat24Hour("HH:mm");
         time.setTextColor(Color.WHITE);
-        time.setTextSize(44);
+        time.setTextSize(64);
+        time.setTypeface(Typeface.create("sans-serif-thin", Typeface.NORMAL));
         time.setShadowLayer(12, 0, 2, Color.argb(160, 0, 0, 0));
         TextClock date = new TextClock(this);
         date.setFormat12Hour("EEEE d MMMM");
         date.setFormat24Hour("EEEE d MMMM");
-        date.setTextColor(Color.argb(230, 255, 255, 255));
-        date.setTextSize(16);
+        date.setAllCaps(true);
+        date.setLetterSpacing(0.3f);
+        date.setTextColor(Color.argb(200, 255, 255, 255));
+        date.setTextSize(12);
+        date.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         date.setShadowLayer(10, 0, 1, Color.argb(160, 0, 0, 0));
         clock.addView(time);
         clock.addView(date);
@@ -135,11 +155,21 @@ public final class HomeActivity extends Activity {
 
         focusLabel = new TextView(this);
         focusLabel.setTextColor(Color.WHITE);
-        focusLabel.setTextSize(18);
+        focusLabel.setTextSize(13);
+        focusLabel.setAllCaps(true);
+        focusLabel.setLetterSpacing(0.35f);
+        focusLabel.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         focusLabel.setShadowLayer(10, 0, 1, Color.BLACK);
         focusLabel.setGravity(Gravity.CENTER);
         bottom.addView(focusLabel, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // Thin red accent under the label, like the red in the reference art.
+        View accent = new View(this);
+        accent.setBackgroundColor(ACCENT);
+        LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(px(28), px(2));
+        ap.gravity = Gravity.CENTER_HORIZONTAL;
+        ap.topMargin = px(6);
+        bottom.addView(accent, ap);
 
         HorizontalScrollView hs = new HorizontalScrollView(this);
         hs.setHorizontalScrollBarEnabled(false);
@@ -239,9 +269,31 @@ public final class HomeActivity extends Activity {
         return v;
     }
 
+    static final int ACCENT = Color.rgb(225, 6, 0);
+
     private GradientDrawable fallbackGradient() {
         return new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-                new int[]{Color.rgb(18, 44, 52), Color.rgb(32, 72, 58), Color.rgb(12, 24, 30)});
+                new int[]{Color.rgb(28, 28, 28), Color.rgb(10, 10, 10), Color.rgb(0, 0, 0)});
+    }
+
+    /** 128x128 noise tile, repeated: costs one small bitmap, drawn once per frame. */
+    private BitmapDrawable grainTexture() {
+        int n = 128;
+        int[] px = new int[n * n];
+        Random r = new Random(7);
+        for (int i = 0; i < px.length; i++) {
+            int a = r.nextInt(22);
+            px[i] = r.nextBoolean() ? Color.argb(a, 255, 255, 255) : Color.argb(a, 0, 0, 0);
+        }
+        Bitmap b = Bitmap.createBitmap(px, n, n, Bitmap.Config.ARGB_8888);
+        BitmapDrawable d = new BitmapDrawable(getResources(), b);
+        d.setTileModeXY(Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
+        return d;
+    }
+
+    /** Portrait (phone) images are shown whole on black instead of cropped to a thin band. */
+    private static ImageView.ScaleType scaleFor(Bitmap b) {
+        return b.getWidth() < b.getHeight() * 1.2f ? ImageView.ScaleType.FIT_CENTER : ImageView.ScaleType.CENTER_CROP;
     }
 
     private void nextWallpaper() {
@@ -270,6 +322,7 @@ public final class HomeActivity extends Activity {
         front.animate().cancel();
         Bitmap stale = backBmp;
         if (frontBmp != null) {
+            back.setScaleType(scaleFor(frontBmp));
             back.setImageBitmap(frontBmp);
             back.setAlpha(1f);
             backBmp = frontBmp;
@@ -277,6 +330,7 @@ public final class HomeActivity extends Activity {
         if (stale != null && stale != backBmp) stale.recycle();
         frontBmp = bmp;
         front.setAlpha(0f);
+        front.setScaleType(scaleFor(bmp));
         front.setImageBitmap(bmp);
         front.animate().alpha(1f).setDuration(FADE_MS).withEndAction(() -> {
             back.setAlpha(0f);

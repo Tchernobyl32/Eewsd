@@ -3,6 +3,8 @@ package com.eewsd.tvhome;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Outline;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -32,10 +34,10 @@ final class Tile extends View {
         this.art = banner != null ? banner : icon;
         this.label = label;
         float dp = ctx.getResources().getDisplayMetrics().density;
-        radius = 14 * dp;
-        cardPaint.setColor(Color.argb(200, 40, 44, 52));
+        radius = 10 * dp;
+        cardPaint.setColor(Color.argb(190, 12, 12, 12));
         ringPaint.setStyle(Paint.Style.STROKE);
-        ringPaint.setStrokeWidth(3 * dp);
+        ringPaint.setStrokeWidth(2 * dp);
         ringPaint.setColor(Color.WHITE);
         textPaint.setColor(Color.WHITE);
         textPaint.setTextSize(15 * dp);
@@ -74,9 +76,18 @@ final class Tile extends View {
         return label;
     }
 
+    /** Black and white when idle, full colour when focused. */
+    private static final ColorMatrixColorFilter GREY;
+    static {
+        ColorMatrix m = new ColorMatrix();
+        m.setSaturation(0f);
+        GREY = new ColorMatrixColorFilter(m);
+    }
+
     @Override
     protected void onDraw(Canvas c) {
         int w = getWidth(), h = getHeight();
+        if (art != null) art.setColorFilter(isFocused() ? null : GREY);
         rect.set(0, 0, w, h);
         if (isBanner && art != null) {
             art.setBounds(0, 0, w, h);
