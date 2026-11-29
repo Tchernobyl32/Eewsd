@@ -40,7 +40,17 @@ load_tv() {
   if [[ "$SERIAL" == *:* ]]; then adb connect "$SERIAL" >/dev/null 2>&1 || true; fi
   local st; st="$(adb -s "$SERIAL" get-state 2>/dev/null || true)"
   [ "$st" = device ] || die "TV $SERIAL not reachable (state: ${st:-offline}). Check it is on and run tv/find-tv.sh."
-  DEV_DIR="$STATE_DIR/$(echo "$SERIAL" | tr -c 'A-Za-z0-9._-' '_')"
+  # Backups are keyed by the TV's hardware serial, not ip:port: wireless debugging
+  # changes port often, and a new port must still find the original backup.
+  local hw; hw="$(adb -s "$SERIAL" shell getprop ro.serialno </dev/null 2>/dev/null | tr -d '\r' | tr -c 'A-Za-z0-9._-' '_')"
+  [ -n "$hw" ] && [ "$hw" != "_" ] || hw="$(echo "$SERIAL" | tr -c 'A-Za-z0-9._-' '_')"
+  DEV_DIR="$STATE_DIR/tv-$hw"
+  if [ ! -d "$DEV_DIR" ]; then
+    # Adopt a backup folder made under the old ip:port naming for the same IP.
+    local ip="${SERIAL%%:*}" old
+    old="$(ls -1d "$STATE_DIR/${ip}_"* 2>/dev/null | head -1)"
+    if [ -n "$old" ]; then mv "$old" "$DEV_DIR"; info "Backups moved to $DEV_DIR"; fi
+  fi
   mkdir -p "$DEV_DIR"
 }
 
